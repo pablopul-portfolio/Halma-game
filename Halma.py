@@ -1,7 +1,6 @@
 import tkinter as tk
 import math 
 from tkinter import messagebox
-   
 
 class HalmaGame:  #stores the board and does the logic of movements
 
@@ -198,12 +197,14 @@ class HalmaGame:  #stores the board and does the logic of movements
     
 
 
-
 class HalmaGUI:     # Contains the interface with the drawings and clicks
-    def __init__(self, game):
+    def __init__(self, game, agent, ai_player):
         self.game = game
         self.cell_size = 50
         self.last_move = None
+        self.ai_player = ai_player
+        self.agent = agent
+
         self.window = tk.Tk()
         self.window.title("Halma Game")
         self.valid_moves = []
@@ -290,6 +291,9 @@ class HalmaGUI:     # Contains the interface with the drawings and clicks
 
         if not self.game.is_inside(row, col):
             return
+        
+        if self.game.current_player == self.ai_player:  # If IA is playing
+            return
 
         if self.game.board[row][col] != 0:  # A piece has been clicked
             print("Piece:[", row,",", col,"]")
@@ -340,7 +344,23 @@ class HalmaGUI:     # Contains the interface with the drawings and clicks
        
         self.draw_board()
         self.update_status()
+        self.check_ai_turn()
+
+    def check_ai_turn(self):
+        if self.game.current_player == self.ai_player:
+            self.window.after(200, self.ai_move)
         
+    def ai_move(self):
+        move = self.agent.make_move(self.game)
+        if move is None:
+            return
+
+        (start_row, start_col), (end_row, end_col) = move
+        self.game.move_piece(start_row, start_col, end_row, end_col)
+
+        self.draw_board()
+        self.update_status()
+        self.check_ai_turn()
 
     def update_status(self):
         color = "dark red" if self.game.current_player == 1 else "dark green"
@@ -365,11 +385,105 @@ class HalmaGUI:     # Contains the interface with the drawings and clicks
         
     
 
+class HalmaAgent:
+    def __init__(self, game, player):
+        self.game = game
+        self.player = player
+        
+
+    def minimax(self, game, depth, alpha, beta, maximizing):
+        if depth == 0 or game.check_win(1) or game.check_win(2):
+            value = self.evaluate(game)
+            return value, None
+
+        # MAX case
+        if maximizing:
+            best_value = -float('inf')
+            best_move = None
+            moves = self.generate_all_moves(game, self.player)
+
+            for move in moves:
+                new_game = self.apply_move(game, move)
+                value, _ = self.minimax(new_game, depth - 1, alpha, beta, False)
+                
+                if value > best_value:
+                    best_value = value
+                    best_move = move
+
+                alpha = max(alpha, best_value) 
+                if beta <= alpha:
+                    break
+
+            return best_value, best_move
+        # MIN Case
+        else:
+            best_value = float('inf')
+            best_move = None
+            opponent = 2 if self.player == 1 else 1
+            moves = self.generate_all_moves(game, opponent)
+
+            for move in moves:
+                new_game = self.apply_move(game, move)
+                value, _ = self.minimax(new_game, depth - 1, alpha, beta, True)
+
+                if value < best_value:
+                    best_value = value
+                    best_move = move
+                
+                beta = min(beta, best_value)
+                if beta <= alpha:
+                    break
+
+            return best_value, best_move
+
+    def generate_all_moves(self, game, player):
+        moves = []
+        game.current_player = player
+
+        for row in range(game.size):
+            for col in range(game.size):
+
+                if game.board[row][col] == player:
+                    valid_moves = game.get_valid_moves(row, col)
+                    for (r, c) in valid_moves:
+                        moves.append(((row, col), (r, c)))
+
+        return moves
+
+    def evaluate(self, game):   # Utility function
+        if self.player == 2:
+            return game.calculate_score(2) - game.calculate_score(1) 
+        else:
+            return game.calculate_score(1) - game.calculate_score(2)
+
+    def apply_move(self, game, move):
+        (start_row, start_col), (end_row, end_col) = move
+
+        new_game = HalmaGame(game.size)
+        new_game.board = []
+        for row in game.board:
+            new_game.board.append(row.copy())
+        new_game.current_player = game.current_player
+
+        new_game.move_piece(start_row, start_col, end_row, end_col)
+        return new_game
+
+    def make_move(self, game):
+        value, move = self.minimax(game, 2, -float('inf'), float('inf'), True)
+        return move
+
+
 def main():
     game = HalmaGame(size = 8)
+    AI_PLAYER = 1
     for row in game.board:
         print(row)
-    HalmaGUI(game)
+    
+    game = HalmaGame(size=8)
+    agent = HalmaAgent(game, AI_PLAYER)
+    HalmaGUI(game, agent, AI_PLAYER)
+
+    HalmaGUI(game, agent, AI_PLAYER)
 
 if __name__ == "__main__":
     main()
